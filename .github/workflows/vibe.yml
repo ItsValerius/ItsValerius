@@ -14,6 +14,15 @@ jobs:
         with: { fetch-depth: 2 } # --amend needs HEAD's parent; at depth 1 it would create a new root commit
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
+      # Refreshing uses up the stored WHOOP token, so first make sure the new one can be saved (same request `gh secret set` starts with)
+      - name: Check SECRETS_PAT
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/actions/secrets/public-key" || {
+            echo "::error::Can't access repository secrets. SECRETS_PAT has probably expired; the WHOOP token was not touched."
+            exit 1
+          }
+        env:
+          GH_TOKEN: ${{ secrets.SECRETS_PAT }}
       - run: node scripts/vibe.mjs
         env:
           WHOOP_CLIENT_ID: ${{ secrets.WHOOP_CLIENT_ID }}
@@ -32,9 +41,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git diff --cached --quiet && exit 0
-          # Amend the previous bot commit so history keeps only the latest card
+          # Amend the previous bot commit so history keeps only the latest card.
+          # --allow-empty: the card can change back to what it was before that commit
           if [ "$(git log -1 --format='%an|%s')" = "github-actions[bot]|vibe update" ]; then
-            git commit --amend --no-edit && git push --force-with-lease
+            git commit --amend --no-edit --allow-empty && git push --force-with-lease
           else
             git commit -m "vibe update" && git push
           fi
